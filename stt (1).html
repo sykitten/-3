@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>학교 점심시간 냉난방 시뮬레이션</title>
+    <!-- 스타일링을 위해 Tailwind CSS를 불러옵니다 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Pretendard', sans-serif;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen flex items-center justify-center p-4 md:p-8">
+
+    <!-- 메인 대시보드 컨테이너 -->
+    <div class="bg-white w-full max-w-5xl rounded-3xl shadow-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 gap-0">
+        
+        <!-- 왼쪽: 제어 및 시뮬레이터 설정 패널 (5열) -->
+        <div class="lg:col-span-5 bg-slate-900 text-white p-6 md:p-8 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-slate-800">
+            <div>
+                <!-- 대시보드 헤더 -->
+                <div class="mb-6">
+                    <span class="bg-indigo-600/30 text-indigo-400 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider">Smart School HVAC</span>
+                    <h1 class="text-2xl font-black mt-2 tracking-tight">교실 온도 제어 센터</h1>
+                    <p class="text-xs text-slate-400 mt-1">실시간 마이크 연동 STT 자동 냉난방 시스템</p>
+                </div>
+
+                <!-- 실시간 마이크 활성화 컨트롤러 -->
+                <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-4 mb-6 relative">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-xs font-bold text-slate-300 tracking-wider">🎙️ 실제 소리 및 음성 인식 모드</span>
+                        <span id="micStatusBadge" class="bg-amber-500/20 text-amber-400 text-[10px] font-bold px-2 py-0.5 rounded-full border border-amber-500/30">
+                            연결 대기 중
+                        </span>
+                    </div>
+                    <button id="micBtn" class="w-full bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] transition-all text-white font-bold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/20">
+                        <svg id="micBtnIcon" xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+                        </svg>
+                        <span id="micBtnText">실제 마이크 소리 감지 시작</span>
+                    </button>
+
+                    <!-- 음성 인식(STT) 실시간 텍스트 디스플레이 -->
+                    <div id="sttDisplay" class="mt-3 bg-slate-900/50 rounded-xl p-3 hidden border border-slate-700">
+                        <div class="flex items-center gap-2 mb-1.5">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                            <span class="text-[10px] text-slate-400 font-bold">인식된 음성 (볼륨/내용 동시 분석 중)</span>
+                        </div>
+                        <div id="sttText" class="text-xs font-medium text-emerald-300 min-h-[18px] break-keep leading-snug">대기 중...</div>
+                    </div>
+
+                    <p class="text-[10px] text-slate-400 mt-3 leading-normal">
+                        * 마이크 활성화 시 실제 소음(dB)과 <span class="text-emerald-400 font-semibold">음성 내용(STT)</span>을 함께 인식합니다.<br>
+                        * 팁: <span class="text-blue-300">"더워"</span> 또는 <span class="text-orange-300">"추워"</span>라고 말해보세요!
+                    </p>
+                </div>
+
+                <!-- 현재 기기 상태 디스플레이 -->
+                <div id="displayPanel" class="rounded-2xl p-6 text-center transition-all duration-500 bg-slate-800 text-slate-300 shadow-inner border border-slate-700/50">
+                    <div id="deviceIcon" class="mb-3 flex justify-center text-current opacity-90 transition-transform duration-500">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+                    </div>
+                    <div class="text-xs font-bold tracking-widest uppercase opacity-60 mb-1" id="deviceStatus">SYSTEM IDLE</div>
+                    <div class="text-5xl font-black tracking-tight mb-2 flex items-center justify-center gap-1">
+                        <span id="tempDisplay" class="transition-all">21.0</span>
+                        <span class="text-xl font-bold opacity-70">°C</span>
+                    </div>
+                    <div class="text-xs font-semibold bg-slate-700/50 py-1.5 px-3 rounded-full inline-block" id="targetTemp">목표 온도: 대기 상태</div>
+                </div>
+
+                <!-- 소음 조절 슬라이더 (실시간 반응 제어) -->
+                <div class="mt-6">
+                    <div class="flex justify-between items-end mb-2">
+                        <label id="noiseLabel" class="font-bold text-sm tracking-wide text-slate-300">🔊 점심시간 소음 (수동 조절)</label>
+                        <span id="noiseValueDisplay" class="text-xl font-black text-slate-400 transition-colors duration-200">50 dB</span>
+                    </div>
+                    <input type="range" id="noiseSlider" min="30" max="100" value="50" class="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-indigo-500 transition-opacity">
+                    <div class="flex justify-between text-[10px] text-slate-500 mt-2 font-semibold">
+                        <span>30dB (속삭임)</span>
+                        <span class="text-rose-400 font-bold">▲ 60dB (작동 기준점)</span>
+                        <span>100dB (기차 소음)</span>
+                    </div>
+                </div>
+
+                <!-- 계절(월) 조절 슬라이더 -->
+                <div class="mt-6 pt-6 border-t border-slate-800">
+                    <div class="flex justify-between items-end mb-2">
+                        <label class="font-bold text-sm tracking-wide text-slate-300">📅 현재 시간 설정 (월)</label>
+                        <span id="monthValueDisplay" class="text-xl font-black text-indigo-400">6월 (여름/가을)</span>
+                    </div>
+                    <input type="range" id="monthSlider" min="1" max="12" value="6" class="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-emerald-500">
+                    
+                    <!-- 월별 눈금 가이드 -->
+                    <div class="flex justify-between text-[11px] font-bold mt-2 px-1 text-slate-500">
+                        <span class="text-blue-400">1</span>
+                        <span>3</span>
+                        <span class="text-orange-400">5</span>
+                        <span>7</span>
+                        <span>9</span>
+                        <span class="text-blue-400">11</span>
+                    </div>
+                    
+                    <div class="mt-3 flex justify-between items-center text-xs bg-slate-800/40 border border-slate-800 p-2.5 rounded-xl">
+                        <span class="text-slate-400">시뮬레이션 기기:</span>
+                        <span id="seasonRuleText" class="font-bold text-emerald-400">5~10월: 히터 작동 구역</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 오른쪽: 교실 라이브 모니터링 및 리액션 패널 (7열) -->
+        <div class="lg:col-span-7 bg-slate-50 p-6 md:p-8 flex flex-col justify-between">
+            <div>
+                <!-- 상단 헤더 -->
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 bg-emerald-500 rounded-full animate-ping"></span>
+                        실시간 점심시간 교실 모니터링
+                    </h2>
+                    <span id="roomStatusBadge" class="bg-emerald-100 text-emerald-800 text-xs font-semibold px-2.5 py-1 rounded-full transition-colors">
+                        평화로운 교실
+                    </span>
+                </div>
+
+                <!-- 교실 열기/냉기 온도 변화 속도 시각 지표 -->
+                <div class="bg-white border border-slate-200/60 rounded-2xl p-4 mb-6 shadow-sm">
+                    <div class="flex justify-between text-xs text-slate-500 mb-1.5 font-bold">
+                        <span>온도 변화 추진력 (소음 연동)</span>
+                        <span id="speedValueText" class="text-indigo-600 font-bold">0.00°C / s</span>
+                    </div>
+                    <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+                        <div id="speedProgressBar" class="bg-indigo-500 h-full w-[0%] transition-all duration-300"></div>
+                    </div>
+                </div>
+
+                <!-- 학생들의 반응 아바타 그리드 (6명) -->
+                <div class="grid grid-cols-2 md:grid-cols-3 gap-4" id="studentsGrid">
+                    <!-- 학생 1 (마이크 음성 출력 우선 학생) -->
+                    <div id="s1-card" class="student-card bg-white p-4 rounded-2xl border border-slate-100 shadow-sm flex flex-col items-center text-center transition-all duration-300 relative">
+                        <div class="absolute -top-2 -right-2 bg-indigo-500 text-white text-[9px] font-bold px-2 py-0.5 rounded-full hidden" id="s1-badge">STT</div>
+                        <div class="avatar text-4xl mb-2 transition-transform duration-300" id="s1-avatar">😊</div>
+                        <div class="font-bold text-sm text-slate-800" id="s1-name">김민우</div>
+                        <div class="text-[11px] text-slate-400 mt-0.5" id="s1-role">반장</div>
+                        <div class="bg-slate-50 text-[10px] text-slate-600 px-2 py-1.5 rounded-lg mt-3 w-full border border-slate-100/50 min-h-[46px] flex items-center justify-center leading-tight transition-colors" id="s1-quote">"오늘 점심 맛있네요!"</div>
+                    </div>
+                    <!-- 학생 2 -->
+                    <div class="student-card bg-white p-4 rounded-2xl border border-slate-100 shadow-sm flex flex-col items-center text-center transition-all duration-300">
+                        <div class="avatar text-4xl mb-2 transition-transform duration-300" id="s2-avatar">📖</div>
+                        <div class="font-bold text-sm text-slate-800" id="s2-name">이지훈</div>
+                        <div class="text-[11px] text-slate-400 mt-0.5" id="s2-role">전교 1등</div>
+                        <div class="bg-slate-50 text-[10px] text-slate-600 px-2 py-1.5 rounded-lg mt-3 w-full border border-slate-100/50 min-h-[46px] flex items-center justify-center leading-tight transition-colors" id="s2-quote">"소란스러워도 집중해야..."</div>
+                    </div>
+                    <!-- 학생 3 -->
+                    <div class="student-card bg-white p-4 rounded-2xl border border-slate-100 shadow-sm flex flex-col items-center text-center transition-all duration-300">
+                        <div class="avatar text-4xl mb-2 transition-transform duration-300" id="s3-avatar">🏃</div>
+                        <div class="font-bold text-sm text-slate-800" id="s3-name">박준서</div>
+                        <div class="text-[11px] text-slate-400 mt-0.5" id="s3-role">운동 대장</div>
+                        <div class="bg-slate-50 text-[10px] text-slate-600 px-2 py-1.5 rounded-lg mt-3 w-full border border-slate-100/50 min-h-[46px] flex items-center justify-center leading-tight transition-colors" id="s3-quote">"축구하러 갈 사람 선착순!"</div>
+                    </div>
+                    <!-- 학생 4 -->
+                    <div class="student-card bg-white p-4 rounded-2xl border border-slate-100 shadow-sm flex flex-col items-center text-center transition-all duration-300">
+                        <div class="avatar text-4xl mb-2 transition-transform duration-300" id="s4-avatar">💬</div>
+                        <div class="font-bold text-sm text-slate-800" id="s4-name">최서연</div>
+                        <div class="text-[11px] text-slate-400 mt-0.5" id="s4-role">소식통</div>
+                        <div class="bg-slate-50 text-[10px] text-slate-600 px-2 py-1.5 rounded-lg mt-3 w-full border border-slate-100/50 min-h-[46px] flex items-center justify-center leading-tight transition-colors" id="s4-quote">"대박! 이번 주말에 말이야"</div>
+                    </div>
+                    <!-- 학생 5 -->
+                    <div class="student-card bg-white p-4 rounded-2xl border border-slate-100 shadow-sm flex flex-col items-center text-center transition-all duration-300">
+                        <div class="avatar text-4xl mb-2 transition-transform duration-300" id="s5-avatar">😋</div>
+                        <div class="font-bold text-sm text-slate-800" id="s5-name">한하은</div>
+                        <div class="text-[11px] text-slate-400 mt-0.5" id="s5-role">푸드 파이터</div>
+                        <div class="bg-slate-50 text-[10px] text-slate-600 px-2 py-1.5 rounded-lg mt-3 w-full border border-slate-100/50 min-h-[46px] flex items-center justify-center leading-tight transition-colors" id="s5-quote">"급식 초코푸딩 더 먹고싶다"</div>
+                    </div>
+                    <!-- 학생 6 -->
+                    <div class="student-card bg-white p-4 rounded-2xl border border-slate-100 shadow-sm flex flex-col items-center text-center transition-all duration-300">
+                        <div class="avatar text-4xl mb-2 transition-transform duration-300" id="s6-avatar">💤</div>
+                        <div class="font-bold text-sm text-slate-800" id="s6-name">윤예진</div>
+                        <div class="text-[11px] text-slate-400 mt-0.5" id="s6-role">잠꾸러기</div>
+                        <div class="bg-slate-50 text-[10px] text-slate-600 px-2 py-1.5 rounded-lg mt-3 w-full border border-slate-100/50 min-h-[46px] flex items-center justify-center leading-tight transition-colors" id="s6-quote">"졸려... 깨우지 말아줘..."</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 교실 한 줄 종합 일지 -->
+            <div class="mt-6 bg-slate-900 text-slate-200 p-4 rounded-2xl border border-slate-200/10 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-md">
+                <div class="flex items-center gap-3">
+                    <span class="text-2xl" id="logEmoji">🏫</span>
+                    <div>
+                        <div class="text-[10px] text-slate-400 font-bold">CLASSROOM DIARY</div>
+                        <div id="classroomLogText" class="text-xs font-semibold text-white">소음이 적당하여 쾌적한 교실입니다.</div>
+                    </div>
+                </div>
+                <div class="text-[10px] bg-slate-800 text-slate-300 py-1 px-2.5 rounded-md font-bold self-start md:self-auto border border-slate-700">
+                    실내 기준 온도: 21.0°C
+                </div>
+            </div>
+        </div>
+        
+    </div>
+
+    <!-- 시뮬레이션 개선 및 실제 오디오 프로세싱 로직 -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // DOM 엘리먼트 획득
+            const noiseSlider = document.getElementById('noiseSlider');
+            const noiseValueDisplay = document.getElementById('noiseValueDisplay');
+            const noiseLabel = document.getElementById('noiseLabel');
+            const monthSlider = document.getElementById('monthSlider');
+            const monthValueDisplay = document.getElementById('monthValueDisplay');
+            const seasonRuleText = document.getElementById('seasonRuleText');
+
+            const displayPanel = document.getElementById('displayPanel');
+            const deviceIcon = document.getElementById('deviceIcon');
+            const deviceStatus = document.getElementById('deviceStatus');
+            const tempDisplay = document.getElementById('tempDisplay');
+            const targetTemp = document.getElementById('targetTemp');
+
+            const roomStatusBadge = document.getElementById('roomStatusBadge');
+            const speedValueText = document.getElementById('speedValueText');
+            const speedProgressBar = document.getElementById('speedProgressBar');
+            const classroomLogText = document.getElementById('classroomLogText');
+            const logEmoji = document.getElementById('logEmoji');
+
+            // 마이크 및 STT DOM
+            const micBtn = document.getElementById('micBtn');
+            const micBtnText = document.getElementById('micBtnText');
+            const micBtnIcon = document.getElementById('micBtnIcon');
+            const micStatusBadge = document.getElementById('micStatusBadge');
+            const sttDisplay = document.getElementById('sttDisplay');
+            const sttText = document.getElementById('sttText');
+
+            // 오디오 처리 변수
+            let audioContext = null;
+            let analyser = null;
+            let microphoneStream = null;
+            let isMicActive = false;
+
+            // STT (Speech To Text) 변수
+            let recognition = null;
+            let customVoiceText = "";
+            let customVoiceTimeout = null;
+
+            // SVG 냉난방 아이콘 리소스
+            const icons = {
+                ac: `<svg class="animate-spin" style="animation-duration: 3s" xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10 20-2.5-2.5L10 15"/><path d="M12 22v-8"/><path d="m14 20 2.5-2.5L14 15"/><path d="m4 10-2.5 2.5L4 15"/><path d="M2 12h8"/><path d="m4 14 2.5-2.5L4 9"/><path d="m20 10 2.5 2.5L20 15"/><path d="M22 12h-8"/><path d="m20 14-2.5-2.5L20 9"/><path d="m10 4-2.5 2.5L10 9"/><path d="M12 2v8"/><path d="m14 4 2.5 2.5L14 9"/></svg>`,
+                heater: `<svg class="animate-bounce" xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>`,
+                idle: `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>`
+            };
+
+            // 월 슬라이더 이니셜라이징
+            const actualMonth = new Date().getMonth() + 1;
+            monthSlider.value = actualMonth;
+
+            // 시뮬레이션 실시간 변수
+            const BASE_TEMP = 21.0;
+            let currentTemp = 21.0;
+            let currentDevice = 'NONE';
+            let speedPercentage = 0;
+
+            // STT 초기화 설정
+            if ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window) {
+                const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                recognition = new SpeechRecognition();
+                recognition.continuous = true;
+                recognition.interimResults = true;
+                recognition.lang = 'ko-KR';
+
+                recognition.onresult = (event) => {
+                    let interimTranscript = '';
+                    let finalTranscript = '';
+
+                    for (let i = event.resultIndex; i < event.results.length; ++i) {
+                        if (event.results[i].isFinal) {
+                            finalTranscript += event.results[i][0].transcript;
+                        } else {
+                            interimTranscript += event.results[i][0].transcript;
+                        }
+                    }
+                    
+                    if (finalTranscript) {
+                        sttText.innerHTML = `<span class="text-white">${finalTranscript}</span>`;
+                        
+                        // 인식된 텍스트를 반장의 대사로 덮어쓰기 위해 저장 (5초 유지)
+                        customVoiceText = finalTranscript;
+                        if (customVoiceTimeout) clearTimeout(customVoiceTimeout);
+                        customVoiceTimeout = setTimeout(() => {
+                            customVoiceText = "";
+                        }, 5000);
+
+                        // 음성 명령어 처리 로직
+                        processVoiceCommand(finalTranscript);
+                    } else {
+                        sttText.innerHTML = `<span class="text-emerald-300 opacity-70">${interimTranscript}</span>`;
+                    }
+                };
+
+                // 마이크 활성화 중 끊어지면 자동 재시작
+                recognition.onend = () => {
+                    if (isMicActive) {
+                        try { recognition.start(); } catch(e){}
+                    }
+                };
+
+                recognition.onerror = (e) => {
+                    console.error('STT Error:', e.error);
+                };
+            }
+
+            // 음성 인식 명령에 따른 자동 제어 함수
+            function processVoiceCommand(text) {
+                if(text.includes("더워") || text.includes("에어컨")) {
+                    monthSlider.value = 8;
+                    monthSlider.dispatchEvent(new Event('input'));
+                    alertMessage("🎙️ 음성 인식: '여름(8월)' 모드로 변경되었습니다.");
+                } else if(text.includes("추워") || text.includes("히터") || text.includes("난방")) {
+                    monthSlider.value = 1;
+                    monthSlider.dispatchEvent(new Event('input'));
+                    alertMessage("🎙️ 음성 인식: '겨울(1월)' 모드로 변경되었습니다.");
+                }
+            }
+
+            // 소음 슬라이더 갱신 이벤트
+            noiseSlider.addEventListener('input', (e) => {
+                const val = parseInt(e.target.value);
+                noiseValueDisplay.textContent = `${val} dB`;
+                if (val >= 60) {
+                    noiseValueDisplay.className = "text-xl font-black text-rose-500";
+                } else {
+                    noiseValueDisplay.className = "text-xl font-black text-slate-400";
+                }
+            });
+
+            // 월 슬라이더 갱신 이벤트
+            function updateMonthUI(month) {
+                let seasonName = '';
+                let ruleText = '';
+                
+                if ([11, 12, 1, 2, 3, 4].includes(month)) {
+                    seasonName = '겨울/봄';
+                    ruleText = '11~4월: 에어컨 작동 구역';
+                    seasonRuleText.className = "font-bold text-cyan-400";
+                } else {
+                    seasonName = '여름/가을';
+                    ruleText = '5~10월: 히터 작동 구역';
+                    seasonRuleText.className = "font-bold text-orange-400";
+                }
+                
+                monthValueDisplay.textContent = `${month}월 (${seasonName})`;
+                seasonRuleText.textContent = ruleText;
+            }
+
+            monthSlider.addEventListener('input', (e) => {
+                updateMonthUI(parseInt(e.target.value));
+            });
+
+            // 마이크 활성화/비활성화 처리
+            async function toggleMic() {
+                if (isMicActive) {
+                    // 마이크 정지
+                    stopMic();
+                } else {
+                    // 보안 정책(file://) 체크
+                    if (window.location.protocol === 'file:') {
+                        alertMessage('⚠️ 로컬 파일(file://) 환경에서는 브라우저 보안상 마이크와 음성 인식이 제한될 수 있습니다. 로컬 서버(Live Server 등)를 이용해주세요!');
+                    }
+
+                    // 마이크 활성화 시작
+                    try {
+                        const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+                        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                        analyser = audioContext.createAnalyser();
+                        analyser.fftSize = 256;
+                        
+                        const source = audioContext.createMediaStreamSource(stream);
+                        source.connect(analyser);
+                        
+                        microphoneStream = stream;
+                        isMicActive = true;
+                        
+                        // UI 활성화 상태 전환
+                        micBtn.className = "w-full bg-rose-600 hover:bg-rose-500 active:scale-[0.98] transition-all text-white font-bold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg shadow-rose-600/20";
+                        micBtnText.textContent = "마이크 감지 중지 (클릭)";
+                        micStatusBadge.textContent = "🎙️ 음성 및 소음 분석 중";
+                        micStatusBadge.className = "bg-emerald-500/20 text-emerald-400 text-[10px] font-bold px-2 py-0.5 rounded-full border border-emerald-500/30 animate-pulse";
+                        
+                        noiseSlider.disabled = true;
+                        noiseSlider.classList.add('opacity-40');
+                        noiseLabel.textContent = "🎙️ 실시간 환경 소음 (자동 측정 중)";
+
+                        // STT 활성화
+                        if (recognition) {
+                            sttDisplay.classList.remove('hidden');
+                            sttText.innerHTML = `<span class="text-emerald-300 opacity-70">말씀해 보세요...</span>`;
+                            try { recognition.start(); } catch(e){}
+                        } else {
+                            alertMessage("현재 브라우저 환경에서는 음성 인식을 지원하지 않아 소음 크기만 측정합니다.");
+                        }
+                        
+                        processAudio();
+                    } catch (err) {
+                        console.error('마이크 연결 실패:', err);
+                        alertMessage('마이크 권한이 차단되었거나 장치를 찾을 수 없습니다.');
+                        stopMic();
+                    }
+                }
+            }
+
+            function stopMic() {
+                if (microphoneStream) {
+                    microphoneStream.getTracks().forEach(track => track.stop());
+                }
+                if (audioContext) {
+                    audioContext.close();
+                }
+                if (recognition) {
+                    try { recognition.stop(); } catch(e){}
+                }
+
+                audioContext = null;
+                analyser = null;
+                microphoneStream = null;
+                isMicActive = false;
+                customVoiceText = "";
+
+                // UI 복원
+                micBtn.className = "w-full bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] transition-all text-white font-bold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/20";
+                micBtnText.textContent = "실제 마이크 소리 감지 시작";
+                micStatusBadge.textContent = "연결 대기 중";
+                micStatusBadge.className = "bg-amber-500/20 text-amber-400 text-[10px] font-bold px-2 py-0.5 rounded-full border border-amber-500/30";
+                
+                noiseSlider.disabled = false;
+                noiseSlider.classList.remove('opacity-40');
+                noiseLabel.textContent = "🔊 점심시간 소음 (수동 조절)";
+                sttDisplay.classList.add('hidden');
+            }
+
+            // 실시간 볼륨(소리 강도) 분석
+            function processAudio() {
+                if (!isMicActive || !analyser) return;
+
+                const bufferLength = analyser.frequencyBinCount;
+                const dataArray = new Uint8Array(bufferLength);
+                
+                const draw = () => {
+                    if (!isMicActive || !analyser) return;
+                    requestAnimationFrame(draw);
+                    
+                    analyser.getByteFrequencyData(dataArray);
+                    
+                    let total = 0;
+                    for (let i = 0; i < bufferLength; i++) {
+                        total += dataArray[i];
+                    }
+                    const average = total / bufferLength;
+                    
+                    let targetDb = 30 + (average * 0.7); 
+                    if (targetDb > 100) targetDb = 100;
+                    
+                    const currentSliderVal = parseInt(noiseSlider.value);
+                    const smoothedDb = Math.round(currentSliderVal * 0.7 + targetDb * 0.3);
+                    
+                    noiseSlider.value = smoothedDb;
+                    noiseSlider.dispatchEvent(new Event('input'));
+                };
+                
+                draw();
+            }
+
+            function alertMessage(msg) {
+                const div = document.createElement('div');
+                div.className = "fixed bottom-5 left-1/2 transform -translate-x-1/2 bg-slate-900 text-white border border-slate-700 shadow-2xl py-3 px-5 rounded-xl text-xs font-bold transition-all z-50 animate-bounce flex items-center gap-2";
+                div.innerHTML = `<span>${msg}</span>`;
+                document.body.appendChild(div);
+                setTimeout(() => div.remove(), 4000);
+            }
+
+            micBtn.addEventListener('click', toggleMic);
+
+            // 초기화
+            updateMonthUI(actualMonth);
+            noiseSlider.dispatchEvent(new Event('input'));
+
+            // 주기적인 시뮬레이션 로직 (0.1초 갱신)
+            setInterval(() => {
+                const noise = parseInt(noiseSlider.value);
+                const month = parseInt(monthSlider.value);
+
+                if (noise >= 60) {
+                    if ([11, 12, 1, 2, 3, 4].includes(month)) {
+                        currentDevice = 'AC';
+                    } else {
+                        currentDevice = 'HEATER';
+                    }
+                } else {
+                    currentDevice = 'NONE';
+                }
+
+                let tempStep = 0.02; 
+                let noiseFactor = 1.0;
+
+                if (noise >= 60) {
+                    noiseFactor = 1.0 + ((noise - 60) / 40) * 7.0;
+                    speedPercentage = Math.round(((noise - 60) / 40) * 100);
+                } else {
+                    speedPercentage = 0;
+                    noiseFactor = 1.0; 
+                }
+
+                if (currentDevice === 'AC') {
+                    const delta = tempStep * noiseFactor;
+                    if (currentTemp > 18.0) currentTemp = Math.max(18.0, currentTemp - delta);
+                } else if (currentDevice === 'HEATER') {
+                    const delta = tempStep * noiseFactor;
+                    if (currentTemp < 25.0) currentTemp = Math.min(25.0, currentTemp + delta);
+                } else {
+                    const recoverSpeed = 0.01;
+                    if (currentTemp > BASE_TEMP + 0.05) currentTemp -= recoverSpeed;
+                    else if (currentTemp < BASE_TEMP - 0.05) currentTemp += recoverSpeed;
+                    else currentTemp = BASE_TEMP;
+                }
+
+                updateUI(noise, month, noiseFactor);
+
+            }, 100);
+
+            // UI 통합 렌더링 함수
+            function updateUI(noise, month, noiseFactor) {
+                tempDisplay.textContent = currentTemp.toFixed(1);
+                const calcSpeedSec = (noise >= 60) ? (0.02 * noiseFactor * 10).toFixed(2) : "0.00";
+                speedValueText.textContent = `초당 약 ${calcSpeedSec}°C 변화`;
+                speedProgressBar.style.width = `${speedPercentage}%`;
+
+                // 기기 상태 UI 업데이트
+                if (currentDevice === 'AC') {
+                    displayPanel.className = "rounded-2xl p-6 text-center transition-all duration-500 bg-blue-600 text-white shadow-xl shadow-blue-500/30 border border-blue-400";
+                    deviceIcon.innerHTML = icons.ac;
+                    const acSpeedText = noise > 85 ? "초고속 터보 작동" : noise > 70 ? "고속 자동풍" : "미풍 가동";
+                    deviceStatus.textContent = `❄️ 에어컨 가동 (${acSpeedText})`;
+                    targetTemp.textContent = "목표 하강 온도: 18.0°C";
+                    roomStatusBadge.className = "bg-blue-100 text-blue-800 text-xs font-semibold px-2.5 py-1 rounded-full";
+                    roomStatusBadge.textContent = "에어컨 냉방 급속 가동";
+                } 
+                else if (currentDevice === 'HEATER') {
+                    displayPanel.className = "rounded-2xl p-6 text-center transition-all duration-500 bg-orange-600 text-white shadow-xl shadow-orange-500/30 border border-orange-400";
+                    deviceIcon.innerHTML = icons.heater;
+                    const heaterSpeedText = noise > 85 ? "용광로식 급속 열풍" : noise > 70 ? "중속 온풍" : "약식 온풍";
+                    deviceStatus.textContent = `🔥 히터 가동 (${heaterSpeedText})`;
+                    targetTemp.textContent = "목표 상승 온도: 25.0°C";
+                    roomStatusBadge.className = "bg-orange-100 text-orange-800 text-xs font-semibold px-2.5 py-1 rounded-full";
+                    roomStatusBadge.textContent = "히터 온풍 열기 주입";
+                } 
+                else {
+                    displayPanel.className = "rounded-2xl p-6 text-center transition-all duration-500 bg-slate-800 text-slate-400 shadow-inner border border-slate-700/60";
+                    deviceIcon.innerHTML = icons.idle;
+                    deviceStatus.textContent = "SYSTEM IDLE (대기)";
+                    targetTemp.textContent = "목표 온도: 대기 상태";
+                    roomStatusBadge.className = "bg-emerald-100 text-emerald-800 text-xs font-semibold px-2.5 py-1 rounded-full";
+                    roomStatusBadge.textContent = "조용하고 평화로움";
+                }
+
+                // 학생 DOM 매핑
+                const temp = currentTemp;
+                let logText = "";
+                let logEmojiChar = "🏫";
+
+                const s1 = { avatar: document.getElementById('s1-avatar'), quote: document.getElementById('s1-quote'), name: document.getElementById('s1-name'), card: document.getElementById('s1-card'), badge: document.getElementById('s1-badge') };
+                const s2 = { avatar: document.getElementById('s2-avatar'), quote: document.getElementById('s2-quote'), card: document.querySelectorAll('.student-card')[1] };
+                const s3 = { avatar: document.getElementById('s3-avatar'), quote: document.getElementById('s3-quote'), card: document.querySelectorAll('.student-card')[2] };
+                const s4 = { avatar: document.getElementById('s4-avatar'), quote: document.getElementById('s4-quote'), card: document.querySelectorAll('.student-card')[3] };
+                const s5 = { avatar: document.getElementById('s5-avatar'), quote: document.getElementById('s5-quote'), card: document.querySelectorAll('.student-card')[4] };
+                const s6 = { avatar: document.getElementById('s6-avatar'), quote: document.getElementById('s6-quote'), card: document.querySelectorAll('.student-card')[5] };
+
+                // 베이스 클래스 리셋
+                [s1, s2, s3, s4, s5, s6].forEach(s => {
+                    s.card.className = "student-card bg-white p-4 rounded-2xl border border-slate-100 shadow-sm flex flex-col items-center text-center transition-all duration-300 relative";
+                    if(s.quote) s.quote.className = "bg-slate-50 text-[10px] text-slate-600 px-2 py-1.5 rounded-lg mt-3 w-full border border-slate-100/50 min-h-[46px] flex items-center justify-center leading-tight transition-colors";
+                });
+                s1.badge.classList.add('hidden');
+                s1.name.textContent = "김민우";
+
+                // 온도/소음에 따른 기본 대사 세팅
+                if (noise >= 60) {
+                    s3.avatar.textContent = "🗣️"; s3.quote.textContent = "아싸!! 시끄럽게 떠들자!!";
+                    s4.avatar.textContent = "📣"; s4.quote.textContent = "야 대박 대박! 내 목소리가 들리니?!";
+                    s2.avatar.textContent = "🤦‍♂️"; s2.quote.textContent = "너무 소란스러워... 귀가 다 아프네";
+
+                    if (currentDevice === 'AC') {
+                        if (temp <= 19.5) {
+                            s1.avatar.textContent = "🥶"; s1.quote.textContent = "아니, 추워 죽겠어! 냉방 속도 장난 아냐!";
+                            s5.avatar.textContent = "🧣"; s5.quote.textContent = "덜덜... 담요나 외투 입어야겠다";
+                            s6.avatar.textContent = "💤"; s6.quote.textContent = "추워서 강제로 잠에서 깨버렸어...";
+                            logText = "에어컨 급속 가동으로 교실이 빠르게 식고 있습니다!"; logEmojiChar = "❄️";
+                        } else {
+                            s1.avatar.textContent = "😮"; s1.quote.textContent = "바람이 조금씩 쌩쌩 부네요 시원함!";
+                            s5.avatar.textContent = "😋"; s5.quote.textContent = "식후 디저트로 아이스크림 땡긴다";
+                            s6.avatar.textContent = "🥱"; s6.quote.textContent = "선선하니까 잠이 솔솔 와요";
+                            logText = "점심 소음 상승으로 에어컨 팬 속도가 빨라지고 있습니다."; logEmojiChar = "🌬️";
+                        }
+                    } 
+                    else if (currentDevice === 'HEATER') {
+                        if (temp >= 23.5) {
+                            s1.avatar.textContent = "🥵"; s1.quote.textContent = "으악! 교실이 온실이 됐어! 너무 더워요!";
+                            s5.avatar.textContent = "🫠"; s5.quote.textContent = "히터 화력 폭발 중... 녹아내린다";
+                            s6.avatar.textContent = "🔥"; s6.quote.textContent = "더워서 도저히 못 자겠어, 살려줘!";
+                            logText = "히터 무차별 폭주! 시끄러운 소음 탓에 실내가 너무 덥습니다!"; logEmojiChar = "🌋";
+                        } else {
+                            s1.avatar.textContent = "😊"; s1.quote.textContent = "어라 조금씩 훈훈한 냄새가 나네?";
+                            s5.avatar.textContent = "🍵"; s5.quote.textContent = "따뜻하니까 노곤해지네~";
+                            s6.avatar.textContent = "😴"; s6.quote.textContent = "따땃하니 꿀잠 예약입니다";
+                            logText = "히터 가속 장치가 가동되면서 교실 온도가 빠르게 상승 중입니다."; logEmojiChar = "♨️";
+                        }
+                    }
+                } else {
+                    s1.avatar.textContent = "😊"; s1.quote.textContent = "교실이 참 아늑하고 평화롭네요.";
+                    s2.avatar.textContent = "📖"; s2.quote.textContent = "드디어 독서에 조용히 집중할 수 있어.";
+                    s3.avatar.textContent = "🏃"; s3.quote.textContent = "운동장 나가기 전에 몸 좀 풀어야지~";
+                    s4.avatar.textContent = "💬"; s4.quote.textContent = "쉬이익.. 귓속말로 조근조근 말하자.";
+                    s5.avatar.textContent = "🍱"; s5.quote.textContent = "식사 후에 천천히 여유를 즐기자.";
+                    s6.avatar.textContent = "💤"; s6.quote.textContent = "새근새근... 최적의 수면 환경이야.";
+
+                    logText = "교실이 안정 수치로 조용해져 HVAC 자동 가동 장치가 정지해 있습니다.";
+                    logEmojiChar = "🍀";
+                }
+
+                // 극한 온도 상황 배경색 처리
+                if (temp <= 19.5 && currentDevice === 'AC') {
+                    [s1, s2, s3, s4, s5, s6].forEach(s => s.card.classList.add("border-blue-200", "bg-blue-50/50"));
+                    [s1, s2, s3, s4, s5, s6].forEach(s => s.quote.classList.replace("bg-slate-50", "bg-white"));
+                } else if (temp >= 23.5 && currentDevice === 'HEATER') {
+                    [s1, s2, s3, s4, s5, s6].forEach(s => s.card.classList.add("border-orange-200", "bg-orange-50/50"));
+                    [s1, s2, s3, s4, s5, s6].forEach(s => s.quote.classList.replace("bg-slate-50", "bg-white"));
+                } else if (noise >= 80) {
+                    [s1, s2, s3, s4, s5, s6].forEach(s => s.card.classList.add("border-rose-100", "bg-rose-50/30"));
+                    [s1, s2, s3, s4, s5, s6].forEach(s => s.quote.classList.replace("bg-slate-50", "bg-white"));
+                }
+
+                // ★★★ 음성 인식 STT 덮어쓰기 로직 (반장 S1) ★★★
+                if (customVoiceText) {
+                    s1.avatar.textContent = "🗣️";
+                    s1.quote.innerHTML = `<span class="text-indigo-700 font-bold break-keep">"${customVoiceText}"</span>`;
+                    
+                    // 강제 스타일 부여
+                    s1.card.className = "student-card bg-indigo-50/80 p-4 rounded-2xl border-2 border-indigo-400 shadow-md flex flex-col items-center text-center transition-all duration-300 relative scale-105 z-10";
+                    s1.quote.className = "bg-white text-[10px] text-slate-600 px-2 py-1.5 rounded-lg mt-3 w-full border border-indigo-200 min-h-[46px] flex items-center justify-center leading-tight shadow-sm";
+                    s1.name.textContent = "반장 (나)";
+                    s1.badge.classList.remove('hidden'); // STT 뱃지 표시
+                }
+
+                classroomLogText.textContent = logText;
+                logEmoji.textContent = logEmojiChar;
+            }
+        });
+    </script>
+</body>
+</html>
